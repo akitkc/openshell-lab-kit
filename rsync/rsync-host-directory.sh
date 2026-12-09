@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-SRC_LIST="/home/ec2-user/rsync/rsync-list.txt"
-DST="/home/ec2-user/sandbox-mount"
+SRC_LIST="/home/ec2-user/openshell-lab-kit/rsync/rsync-list.txt"
+DST="/home/ec2-user/openshell-lab-kit/sandbox-mount"
 
 while IFS= read -r src; do
     [[ -z "$src" || "$src" == \#* ]] && continue

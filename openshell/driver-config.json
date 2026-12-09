@@ -1,7 +1,7 @@
 {
   "podman": {
     "mounts": [
-      {"type":"bind","source":"/home/ec2-user/sandbox-mount","target":"/mnt","read_only":true}
+      {"type":"bind","source":"/home/ec2-user/openshell-lab-kit/sandbox-mount","target":"/mnt","read_only":true}
     ]
   }
 }

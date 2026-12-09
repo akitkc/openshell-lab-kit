@@ -4,8 +4,8 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/ec2-user/mcp-server
-ExecStart=/home/ec2-user/mcp-server/.venv/bin/python /home/ec2-user/mcp-server/mcp-server.py
+WorkingDirectory=/home/ec2-user/openshell-lab-kit/mcp-server
+ExecStart=/home/ec2-user/openshell-lab-kit/mcp-server/.venv/bin/python /home/ec2-user/openshell-lab-kit/mcp-server/mcp-server.py
 Restart=on-failure
 RestartSec=5
 Environment=PYTHONUNBUFFERED=1
