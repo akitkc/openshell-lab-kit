@@ -1,0 +1,182 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Combined Bedrock IAM roles, managed policies, EC2 instance profile,
+  and PrivateLink endpoints for the existing openshell-lab network stack.
+  Creates Bedrock Runtime and STS interface endpoints,
+  and configures security group rules for EC2 access.
+
+Parameters:
+  NetworkStackName:
+    Type: String
+    Default: openshell-lab-ec2
+    Description: Name of the existing network-ec2-eice CloudFormation stack.
+
+Resources:
+
+  # --------------------------------------------------
+  # IAM Managed Policies
+  # --------------------------------------------------
+
+  BedrockModelInvocationPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: BedrockModelInvocationPolicy
+      Description: Allow Bedrock model invocation
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: BedrockModelInvocation
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+            Resource: '*'
+
+  AssumeBedrockInferenceRolePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: AssumeBedrockInferenceRolePolicy
+      Description: Allow EC2 role to assume BedrockInferenceRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AssumeBedrockInferenceRole
+            Effect: Allow
+            Action: sts:AssumeRole
+            Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/BedrockInferenceRole'
+
+  # --------------------------------------------------
+  # IAM Roles
+  # --------------------------------------------------
+
+  EC2BedrockAccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: EC2BedrockAccessRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref AssumeBedrockInferenceRolePolicy
+
+  BedrockInferenceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: BedrockInferenceRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !GetAtt EC2BedrockAccessRole.Arn
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref BedrockModelInvocationPolicy
+
+  # --------------------------------------------------
+  # EC2 Instance Profile
+  # --------------------------------------------------
+
+  EC2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: EC2BedrockAccessRole
+      Roles:
+        - !Ref EC2BedrockAccessRole
+
+  # --------------------------------------------------
+  # Bedrock Endpoint Security Group
+  # --------------------------------------------------
+  BedrockEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTPS from EC2 to Bedrock VPC endpoints
+      VpcId:
+        Fn::ImportValue:
+          Fn::Sub: '${NetworkStackName}-VpcId'
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId:
+            Fn::ImportValue:
+              Fn::Sub: '${NetworkStackName}-EC2SecurityGroupId'
+      Tags:
+        - Key: Name
+          Value: sg-bedrock-endpoint-openshell-lab
+
+  # --------------------------------------------------
+  # Bedrock Runtime VPC Endpoint
+  # --------------------------------------------------
+  BedrockRuntimeEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId:
+        Fn::ImportValue:
+          Fn::Sub: '${NetworkStackName}-VpcId'
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.bedrock-runtime'
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Fn::ImportValue:
+            Fn::Sub: '${NetworkStackName}-PrivateSubnetId'
+      SecurityGroupIds:
+        - !Ref BedrockEndpointSecurityGroup
+      Tags:
+        - Key: Name
+          Value: vpce-bedrock-runtime-openshell-lab
+
+  # --------------------------------------------------
+  # STS VPC Endpoint
+  # --------------------------------------------------
+  StsEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId:
+        Fn::ImportValue:
+          Fn::Sub: '${NetworkStackName}-VpcId'
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.sts'
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - Fn::ImportValue:
+            Fn::Sub: '${NetworkStackName}-PrivateSubnetId'
+      SecurityGroupIds:
+        - !Ref BedrockEndpointSecurityGroup
+      Tags:
+        - Key: Name
+          Value: vpce-sts-openshell-lab
+
+Outputs:
+
+  EC2BedrockAccessRoleArn:
+    Description: ARN of the IAM role to associate with the EC2 instance
+    Value: !GetAtt EC2BedrockAccessRole.Arn
+
+  BedrockInferenceRoleArn:
+    Description: ARN of the role assumed for Bedrock inference
+    Value: !GetAtt BedrockInferenceRole.Arn
+
+  EC2InstanceProfileName:
+    Description: Instance profile name to associate with the EC2 instance
+    Value: !Ref EC2InstanceProfile
+
+  EC2InstanceProfileArn:
+    Description: Instance profile ARN
+    Value: !GetAtt EC2InstanceProfile.Arn
+
+  BedrockEndpointSecurityGroupId:
+    Description: Bedrock VPC endpoint security group ID
+    Value: !GetAtt BedrockEndpointSecurityGroup.GroupId
+
+  BedrockRuntimeEndpointId:
+    Description: Bedrock Runtime VPC endpoint ID
+    Value: !Ref BedrockRuntimeEndpoint
+
+  StsEndpointId:
+    Description: STS VPC endpoint ID
+    Value: !Ref StsEndpoint

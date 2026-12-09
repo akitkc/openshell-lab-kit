@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Optional NAT Gateway for the existing openshell-lab network stack.
+  Creates an Elastic IP, NAT Gateway, and default route in the existing
+  private route table. Delete this stack to remove the NAT Gateway and route.
+
+Parameters:
+  NetworkStackName:
+    Type: String
+    Default: openshell-lab-ec2
+    Description: Name of the existing network-ec2-eice CloudFormation stack.
+
+Resources:
+  NatGatewayEIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: eip-nat-openshell-lab
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Properties:
+      AllocationId:
+        Fn::GetAtt:
+          - NatGatewayEIP
+          - AllocationId
+      SubnetId:
+        Fn::ImportValue:
+          Fn::Sub: '${NetworkStackName}-PublicSubnetId'
+      ConnectivityType: public
+      Tags:
+        - Key: Name
+          Value: nat-openshell-lab
+
+  PrivateDefaultRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId:
+        Fn::ImportValue:
+          Fn::Sub: '${NetworkStackName}-PrivateRouteTableId'
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId:
+        Ref: NatGateway
+
+Outputs:
+  NatGatewayId:
+    Description: NAT Gateway ID
+    Value:
+      Ref: NatGateway
+
+  NatGatewayPublicIp:
+    Description: Elastic IP address associated with the NAT Gateway
+    Value:
+      Ref: NatGatewayEIP
+
+  NatGatewayAllocationId:
+    Description: Elastic IP allocation ID
+    Value:
+      Fn::GetAtt:
+        - NatGatewayEIP
+        - AllocationId
+
+  PrivateRouteTableId:
+    Description: Existing private route table updated by this stack
+    Value:
+      Fn::ImportValue:
+        Fn::Sub: '${NetworkStackName}-PrivateRouteTableId'

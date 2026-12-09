@@ -1,0 +1,8 @@
+/var/log
+/etc/systemd
+/etc/sysctl.d
+/etc/ssh/sshd_config.d
+/etc/audit/rules.d
+/etc/security/limits.d
+/etc/modprobe.d
+/etc/dracut.conf.d

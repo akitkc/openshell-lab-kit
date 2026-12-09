@@ -1,0 +1,14 @@
+[Unit]
+Description=Host Diagnostics MCP Server
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ec2-user/mcp-server
+ExecStart=/home/ec2-user/mcp-server/.venv/bin/python /home/ec2-user/mcp-server/mcp-server.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
