@@ -1,0 +1,19 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "host-diagnostics": {
+        "type": "remote",
+        "url": "http://host.openshell.internal:8765/mcp",
+        "protocol": "legacy"
+      }
+    }
+  },
+  "provider": {
+    "amazon-bedrock": {
+      "options": {
+        "region": "ap-northeast-1"
+      }
+    }
+  }
+}

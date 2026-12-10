@@ -1,6 +1,6 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >
-  VPC, Public/Private Subnets, RHEL 9 EC2 and EC2 Instance Connect Endpoint
+  AWS infrastructure for OpenShell lab environment
 
 Parameters:
   AvailabilityZoneId:
@@ -15,18 +15,6 @@ Parameters:
   KeyPairName:
     Type: AWS::EC2::KeyPair::KeyName
     Description: Existing EC2 Key Pair name
-
-  IamInstanceProfileName:
-    Type: String
-    Default: ''
-    Description: Optional IAM instance profile name for the EC2 instance
-
-Conditions:
-  HasIamInstanceProfile: !Not
-    - !Equals
-      - !Ref IamInstanceProfileName
-      - ''
-
 
 Resources:
 
@@ -58,7 +46,7 @@ Resources:
       InternetGatewayId: !Ref InternetGateway
 
   # --------------------------------------------------
-  # Subnets
+  # Subnet
   # --------------------------------------------------
 
   PublicSubnet:
@@ -84,7 +72,35 @@ Resources:
           Value: subnet-private-openshell-lab
 
   # --------------------------------------------------
-  # Route Tables
+  # NAT Gateway
+  # --------------------------------------------------
+
+  NatGatewayEIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: eip-nat-openshell-lab
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    DependsOn:
+      - PublicRoute
+      - PublicSubnetRouteTableAssociation
+    Properties:
+      AllocationId:
+        Fn::GetAtt:
+          - NatGatewayEIP
+          - AllocationId
+      SubnetId: !Ref PublicSubnet
+      ConnectivityType: public
+      Tags:
+        - Key: Name
+          Value: nat-openshell-lab
+
+  # --------------------------------------------------
+  # Route Table
   # --------------------------------------------------
 
   PublicRouteTable:
@@ -117,6 +133,14 @@ Resources:
         - Key: Name
           Value: rtb-private-openshell-lab
 
+  PrivateRoute:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref PrivateRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      NatGatewayId:
+        Ref: NatGateway
+
   PrivateSubnetRouteTableAssociation:
     Type: AWS::EC2::SubnetRouteTableAssociation
     Properties:
@@ -124,7 +148,7 @@ Resources:
       RouteTableId: !Ref PrivateRouteTable
 
   # --------------------------------------------------
-  # EC2 Security Group
+  # Security Group
   # --------------------------------------------------
 
   EC2SecurityGroup:
@@ -140,10 +164,6 @@ Resources:
       Tags:
         - Key: Name
           Value: sg-ec2-openshell-lab
-
-  # --------------------------------------------------
-  # EICE Security Group
-  # --------------------------------------------------
 
   EICESecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -178,6 +198,83 @@ Resources:
       Description: Allow SSH from EICE
 
   # --------------------------------------------------
+  # IAM Policy
+  # --------------------------------------------------
+
+  BedrockModelInvocationPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: BedrockModelInvocationPolicy
+      Description: Allow Bedrock model invocation
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: BedrockModelInvocation
+            Effect: Allow
+            Action:
+              - bedrock:InvokeModel
+              - bedrock:InvokeModelWithResponseStream
+            Resource: '*'
+
+  AssumeBedrockInferenceRolePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: AssumeBedrockInferenceRolePolicy
+      Description: Allow EC2BaseRole to assume BedrockInferenceRole
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AssumeBedrockInferenceRole
+            Effect: Allow
+            Action: sts:AssumeRole
+            Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/BedrockInferenceRole'
+
+  # --------------------------------------------------
+  # IAM Role
+  # --------------------------------------------------
+
+  EC2BaseRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: EC2BaseRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref AssumeBedrockInferenceRolePolicy
+
+  BedrockInferenceRole:
+    Type: AWS::IAM::Role
+    DependsOn:
+      - EC2BaseRole
+    Properties:
+      RoleName: BedrockInferenceRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/EC2BaseRole'
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref BedrockModelInvocationPolicy
+
+  # --------------------------------------------------
+  # EC2 Instance Profile
+  # --------------------------------------------------
+
+  EC2InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: EC2BaseRole
+      Roles:
+        - !Ref EC2BaseRole
+
+  # --------------------------------------------------
   # EC2 Instance
   # --------------------------------------------------
 
@@ -187,6 +284,7 @@ Resources:
       ImageId: ami-05aa2228bc2127ed2
       InstanceType: m7i.large
       KeyName: !Ref KeyPairName
+      IamInstanceProfile: !Ref EC2InstanceProfile
       SubnetId: !Ref PrivateSubnet
       SecurityGroupIds:
         - !Ref EC2SecurityGroup
@@ -211,7 +309,7 @@ Resources:
   # EC2 Instance Connect Endpoint
   # --------------------------------------------------
 
-  EICE:
+  EICEndpoint:
     Type: AWS::EC2::InstanceConnectEndpoint
     Properties:
       SubnetId: !Ref PrivateSubnet
@@ -221,97 +319,3 @@ Resources:
       Tags:
         - Key: Name
           Value: eice-openshell-lab
-
-# --------------------------------------------------
-# Outputs
-# --------------------------------------------------
-
-Outputs:
-
-  VpcId:
-    Description: VPC ID
-    Value: !Ref VPC
-    Export:
-      Name: !Sub '${AWS::StackName}-VpcId'
-
-  VpcCidr:
-    Description: VPC CIDR
-    Value: !GetAtt VPC.CidrBlock
-    Export:
-      Name: !Sub '${AWS::StackName}-VpcCidr'
-
-  InternetGatewayId:
-    Description: Internet Gateway ID
-    Value: !Ref InternetGateway
-    Export:
-      Name: !Sub '${AWS::StackName}-InternetGatewayId'
-
-  PublicSubnetId:
-    Description: Public Subnet ID
-    Value: !Ref PublicSubnet
-    Export:
-      Name: !Sub '${AWS::StackName}-PublicSubnetId'
-
-  PrivateSubnetId:
-    Description: Private Subnet ID
-    Value: !Ref PrivateSubnet
-    Export:
-      Name: !Sub '${AWS::StackName}-PrivateSubnetId'
-
-  PublicRouteTableId:
-    Description: Public Route Table ID
-    Value: !Ref PublicRouteTable
-    Export:
-      Name: !Sub '${AWS::StackName}-PublicRouteTableId'
-
-  PrivateRouteTableId:
-    Description: Private Route Table ID
-    Value: !Ref PrivateRouteTable
-    Export:
-      Name: !Sub '${AWS::StackName}-PrivateRouteTableId'
-
-  AvailabilityZoneId:
-    Description: Availability Zone ID
-    Value: !Ref AvailabilityZoneId
-    Export:
-      Name: !Sub '${AWS::StackName}-AvailabilityZoneId'
-
-  EC2SecurityGroupId:
-    Description: EC2 Security Group ID
-    Value: !GetAtt EC2SecurityGroup.GroupId
-    Export:
-      Name: !Sub '${AWS::StackName}-EC2SecurityGroupId'
-
-  EICESecurityGroupId:
-    Description: EICE Security Group ID
-    Value: !GetAtt EICESecurityGroup.GroupId
-    Export:
-      Name: !Sub '${AWS::StackName}-EICESecurityGroupId'
-
-  InstanceId:
-    Description: EC2 Instance ID
-    Value: !Ref EC2Instance
-    Export:
-      Name: !Sub '${AWS::StackName}-InstanceId'
-
-  InstancePrivateIp:
-    Description: EC2 Private IP
-    Value: !GetAtt EC2Instance.PrivateIp
-    Export:
-      Name: !Sub '${AWS::StackName}-InstancePrivateIp'
-
-  InstancePrivateDnsName:
-    Description: EC2 Private DNS Name
-    Value: !GetAtt EC2Instance.PrivateDnsName
-    Export:
-      Name: !Sub '${AWS::StackName}-InstancePrivateDnsName'
-
-  EICEId:
-    Description: EC2 Instance Connect Endpoint ID
-    Value: !Ref EICE
-    Export:
-      Name: !Sub '${AWS::StackName}-EICEId'
-
-  EICEState:
-    Description: EICE State
-    Value: !GetAtt EICE.State

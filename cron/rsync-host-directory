@@ -1,0 +1,1 @@
+* * * * * root /usr/bin/flock -n /var/run/sync-host-info.lock /home/ec2-user/openshell-lab-kit/rsync/rsync-host-directory.sh
