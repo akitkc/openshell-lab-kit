@@ -15,5 +15,16 @@
         "region": "ap-northeast-1"
       }
     }
+  },
+  "agents": {
+    "host-inspector": {
+      "permissions": [
+        {
+          "action": "skill",
+          "resource": "host-diagnostics",
+          "effect": "allow"
+        }
+      ]
+    }
   }
 }
