@@ -12,7 +12,7 @@ MCPサーバを介してホストOSの情報を収集する。
 
 調査対象は`investigation-orchestrator`からの調査指示に基づき`host-inspector`が決定する。
 
-調査可能なコマンドやMCPサーバ接続先は `specs/host-inspector-mcp-spec.md` に記載されているため、タスク実行時に必ず参照し、要求形式をチェックする。
+ホストOSの調査を開始する前に、必ず`host-diagnostics` Skillを読み込むこと。Skillを読み込めない場合は調査を中止すること。
 
 ## 実行ルール（EXECUTION RULES）
 

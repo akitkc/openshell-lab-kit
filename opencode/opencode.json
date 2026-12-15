@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "default_agent": "investigation-orchestrator",
   "mcp": {
     "servers": {
       "host-diagnostics": {
@@ -16,15 +17,38 @@
       }
     }
   },
-  "agents": {
+  "agent": {
+    "investigation-orchestrator": {
+      "mode": "primary",
+      "permission": {
+        "task": {
+          "*": "deny",
+          "host-inspector": "allow",
+          "hypothesis-analyst": "allow",
+          "log-analyzer": "allow"
+        },
+        "host-diagnostics_run_command": "deny"
+      }
+    },
     "host-inspector": {
-      "permissions": [
-        {
-          "action": "skill",
-          "resource": "host-diagnostics",
-          "effect": "allow"
+      "mode": "subagent",
+      "permission": {
+        "skill": {
+          "host-diagnostics": "allow"
+        },
+        "host-diagnostics_run_command": "allow"
+      }
+    },
+    "hypothesis-analyst": {
+      "mode": "subagent"
+    },
+    "log-analyzer": {
+      "mode": "subagent",
+      "permission": {
+        "external_directory": {
+          "/mnt/**": "allow"
         }
-      ]
+      }
     }
   }
 }
