@@ -6,7 +6,7 @@ MCP_SERVER_URL = "http://127.0.0.1:8765/mcp"
 # テストケース
 TEST_CASES = [
     {
-        "name": "CPU・稼働状況",
+        "name": "CPU稼働状況",
         "command": "uptime",
         "args": [],
     },
@@ -31,7 +31,7 @@ TEST_CASES = [
         "args": ["-a"],
     },
     {
-        "name": "インストール済みRPMパッケージ一覧",
+        "name": "RPMパッケージ一覧",
         "command": "rpm",
         "args": [
             "-qa",

@@ -280,6 +280,9 @@ Resources:
 
   EC2Instance:
     Type: AWS::EC2::Instance
+    DependsOn:
+      - PrivateRoute
+      - PrivateSubnetRouteTableAssociation
     Properties:
       ImageId: ami-05aa2228bc2127ed2
       InstanceType: m7i.large
@@ -301,6 +304,15 @@ Resources:
             VolumeType: gp3
             Encrypted: true
             DeleteOnTermination: true
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          timedatectl set-timezone Asia/Tokyo
+          setenforce 0
+          sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config
+          dnf install -y unzip tree lsof git python3.14 python3.14-pip
+          curl -fsSL https://awscli.amazonaws.com/v2/install.sh | bash -s -- --system
       Tags:
         - Key: Name
           Value: ec2-openshell-lab

@@ -102,12 +102,12 @@ def run_command(
         if any(arg.startswith(forbidden) for arg in args):
             return "ERROR: journalctl option not allowed"
 
-    # dmesgのログ消去操作を禁止
+    # dmesgのログ消去を禁止
     if command == "dmesg":
         if any(arg in ("-c", "-C", "--clear", "--read-clear") for arg in args):
             return "ERROR: dmesg option not allowed"
 
-    # ssの接続強制終了操作を禁止
+    # ssの接続強制終了を禁止
     if command == "ss":
         if any(
             arg == "--kill"
